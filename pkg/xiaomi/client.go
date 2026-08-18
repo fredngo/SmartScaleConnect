@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/cookiejar"
 	"strconv"
 	"time"
 
@@ -22,9 +23,14 @@ type Client struct {
 }
 
 func NewClient(app string) *Client {
+	jar, _ := cookiejar.New(nil)
+
 	return &Client{
-		client: &http.Client{Timeout: time.Minute},
-		sid:    app,
+		client: &http.Client{
+			Timeout: time.Minute,
+			Jar:     jar,
+		},
+		sid: app,
 	}
 }
 

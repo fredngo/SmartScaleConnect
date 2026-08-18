@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -36,6 +37,57 @@ func (c *Client) Login(username, password string) error {
 	res2, err := c.serviceLogin2(res1, username, password)
 	if err != nil {
 		return err
+	}
+
+	if res2.NotificationUrl != "" {
+		log.Printf("Xiaomi 2FA: following notification URL")
+
+		req, err := http.NewRequest("GET", res2.NotificationUrl, nil)
+		if err != nil {
+			return err
+		}
+
+		res, err := c.client.Do(req)
+		if err != nil {
+			return err
+		}
+		defer res.Body.Close()
+
+		body, err := io.ReadAll(res.Body)
+
+		if err != nil {
+			return err
+		}
+		contentType := res.Header.Get("Content-Type")
+
+		log.Printf(
+			"Xiaomi 2FA response: status=%s finalURL=%s contentType=%q bodyBytes=%d",
+			res.Status,
+			res.Request.URL.String(),
+			contentType,
+			len(body),
+		)
+
+		html := string(body)
+
+		keywords := []string{
+			"authStart",
+			"authEnd",
+			"serviceLoginAuth2",
+			"serviceLoginAuth2/end",
+			"sts.api.io.mi.com",
+			"notificationUrl",
+			"ssecurity",
+			"extension-pragma",
+		}
+
+		for _, keyword := range keywords {
+			if strings.Contains(html, keyword) {
+				log.Printf("Xiaomi 2FA HTML contains: %q", keyword)
+			}
+		}
+
+		return errors.New("xiaomi: 2FA diagnostic complete")
 	}
 
 	return c.serviceLogin3(res2.Location)
@@ -74,26 +126,30 @@ func (c *Client) serviceLogin() (*loginResponse1, error) {
 		return nil, err
 	}
 
+	log.Printf(
+		"Xiaomi initial login: sid=%q callbackPresent=%t qsPresent=%t signPresent=%t",
+		res1.Sid,
+		res1.Callback != "",
+		res1.Qs != "",
+		res1.Sign != "",
+	)
+
 	return &res1, nil
 }
 
 type loginResponse2 struct {
-	//Qs             string      `json:"qs"`
-	Ssecurity []byte `json:"ssecurity"`
-	//Code           int         `json:"code"`
-	PassToken string `json:"passToken"`
-	//Description    string      `json:"description"`
-	//SecurityStatus int         `json:"securityStatus"`
-	//Nonce          int64       `json:"nonce"`
-	UserId int64 `json:"userId"`
-	//CUserId        string      `json:"cUserId"`
-	//Result         string      `json:"result"`
-	//Psecurity      string      `json:"psecurity"`
-	//CaptchaUrl     interface{} `json:"captchaUrl"`
-	Location string `json:"location"`
-	//Pwd            int         `json:"pwd"`
-	//Child          int         `json:"child"`
-	//Desc           string      `json:"desc"`
+	Ssecurity       []byte `json:"ssecurity"`
+	PassToken       string `json:"passToken"`
+	UserId          int64  `json:"userId"`
+	Location        string `json:"location"`
+	NotificationUrl string `json:"notificationUrl"`
+	// Diagnostic fields. Do not print their sensitive contents.
+	Code           int    `json:"code"`
+	Result         string `json:"result"`
+	Description    string `json:"description"`
+	Desc           string `json:"desc"`
+	CaptchaUrl     string `json:"captchaUrl"`
+	SecurityStatus int    `json:"securityStatus"`
 }
 
 func (c *Client) serviceLogin2(res1 *loginResponse1, username, password string) (*loginResponse2, error) {
@@ -133,6 +189,28 @@ func (c *Client) serviceLogin2(res1 *loginResponse1, username, password string) 
 	if err = json.Unmarshal(body, &res2); err != nil {
 		return nil, err
 	}
+
+	// Prints the Notification URL
+	// log.Printf("Xiaomi notification URL: %s", res2.NotificationUrl)
+
+	log.Printf(
+		"Xiaomi login diagnostic: code=%d result=%q description=%q desc=%q securityStatus=%d locationPresent=%t captchaPresent=%t",
+		res2.Code,
+		res2.Result,
+		res2.Description,
+		res2.Desc,
+		res2.SecurityStatus,
+		res2.Location != "",
+		res2.CaptchaUrl != "",
+	)
+
+	log.Printf(
+		"Xiaomi login fields: passTokenPresent=%t ssecurityPresent=%t userIDPresent=%t notificationUrlPresent=%t",
+		res2.PassToken != "",
+		len(res2.Ssecurity) > 0,
+		res2.UserId != 0,
+		res2.NotificationUrl != "",
+	)
 
 	c.passToken = res2.PassToken
 	c.ssecurity = res2.Ssecurity
