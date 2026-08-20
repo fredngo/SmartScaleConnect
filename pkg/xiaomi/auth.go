@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -53,41 +54,479 @@ func (c *Client) Login(username, password string) error {
 		}
 		defer res.Body.Close()
 
-		body, err := io.ReadAll(res.Body)
+		log.Printf(
+			"Xiaomi 2FA page: status=%s finalURL=%s",
+			res.Status,
+			res.Request.URL.String(),
+		)
 
+		parsed, err := url.Parse(res2.NotificationUrl)
 		if err != nil {
 			return err
 		}
-		contentType := res.Header.Get("Content-Type")
 
-		log.Printf(
-			"Xiaomi 2FA response: status=%s finalURL=%s contentType=%q bodyBytes=%d",
-			res.Status,
-			res.Request.URL.String(),
-			contentType,
-			len(body),
-		)
-
-		html := string(body)
-
-		keywords := []string{
-			"authStart",
-			"authEnd",
-			"serviceLoginAuth2",
-			"serviceLoginAuth2/end",
-			"sts.api.io.mi.com",
-			"notificationUrl",
-			"ssecurity",
-			"extension-pragma",
+		context := parsed.Query().Get("context")
+		if context == "" {
+			return errors.New("xiaomi: 2FA notification URL has no context")
 		}
 
-		for _, keyword := range keywords {
-			if strings.Contains(html, keyword) {
-				log.Printf("Xiaomi 2FA HTML contains: %q", keyword)
+		log.Printf("Xiaomi 2FA context obtained")
+
+		listURL := "https://account.xiaomi.com/identity/list?sid=" +
+			url.QueryEscape(c.sid) +
+			"&context=" + url.QueryEscape(context) +
+			"&_locale=en_US"
+
+		listReq, err := http.NewRequest("GET", listURL, nil)
+		if err != nil {
+			return err
+		}
+
+		listRes, err := c.client.Do(listReq)
+		if err != nil {
+			return err
+		}
+		defer listRes.Body.Close()
+
+		listBody, err := io.ReadAll(listRes.Body)
+		if err != nil {
+			return err
+		}
+
+		log.Printf(
+			"Xiaomi 2FA identity/list: status=%s bodyBytes=%d",
+			listRes.Status,
+			len(listBody),
+		)
+
+		var identity struct {
+			Code         int    `json:"code"`
+			Flag         int    `json:"flag"`
+			Option       int    `json:"option"`
+			Options      []int  `json:"options"`
+			Version      string `json:"version"`
+			ExternalID   string `json:"externalId"`
+			RetrieveType string `json:"retrieveType"`
+			DirectVerify bool   `json:"directVerify"`
+		}
+
+		if err := json.Unmarshal(
+			bytes.TrimPrefix(listBody, []byte(loginPrefix)),
+			&identity,
+		); err != nil {
+			return fmt.Errorf("xiaomi: parse identity/list: %w", err)
+		}
+
+		log.Printf(
+			"Xiaomi 2FA method: code=%d option=%d directVerify=%t retrieveType=%q",
+			identity.Code,
+			identity.Option,
+			identity.DirectVerify,
+			identity.RetrieveType,
+		)
+
+		if identity.Option != 8 {
+			return fmt.Errorf(
+				"xiaomi: unsupported 2FA method option=%d",
+				identity.Option,
+			)
+		}
+
+		// Request an email verification code.
+		sendURL := "https://account.xiaomi.com/identity/auth/sendEmailTicket"
+
+		sendParams := url.Values{
+			"_dc":     {fmt.Sprintf("%d", time.Now().UnixMilli())},
+			"sid":     {c.sid},
+			"context": {context},
+			"mask":    {"0"},
+			"_locale": {"en_US"},
+		}
+
+		sendData := url.Values{
+			"retry": {"0"},
+			"icode": {""},
+			"_json": {"true"},
+			"ick":   {c.cookiesValue("ick")},
+		}
+
+		sendReq, err := http.NewRequest(
+			"POST",
+			sendURL+"?"+sendParams.Encode(),
+			strings.NewReader(sendData.Encode()),
+		)
+		if err != nil {
+			return err
+		}
+
+		sendReq.Header.Set(
+			"Content-Type",
+			"application/x-www-form-urlencoded",
+		)
+
+		sendRes, err := c.client.Do(sendReq)
+		if err != nil {
+			return err
+		}
+		defer sendRes.Body.Close()
+
+		sendBody, err := io.ReadAll(sendRes.Body)
+		if err != nil {
+			return err
+		}
+
+		log.Printf(
+			"Xiaomi 2FA sendEmailTicket: status=%s body=%s",
+			sendRes.Status,
+			string(sendBody),
+		)
+
+		if sendRes.StatusCode != http.StatusOK {
+			return fmt.Errorf(
+				"xiaomi: sendEmailTicket failed: %s",
+				sendRes.Status,
+			)
+		}
+
+		fmt.Print("Xiaomi 2FA email code: ")
+		var code string
+		if _, err := fmt.Scanln(&code); err != nil {
+			return err
+		}
+
+		// Verify the email code.
+		verifyParams := url.Values{
+			"_dc": {fmt.Sprintf("%d", time.Now().UnixMilli())},
+		}
+
+		verifyData := url.Values{
+			"_flag":  {"8"},
+			"ticket": {code},
+			"trust":  {"false"},
+			"_json":  {"true"},
+		}
+
+		verifyReq, err := http.NewRequest(
+			"POST",
+			"https://account.xiaomi.com/identity/auth/verifyEmail?"+
+				verifyParams.Encode(),
+			strings.NewReader(verifyData.Encode()),
+		)
+		if err != nil {
+			return err
+		}
+
+		verifyReq.Header.Set(
+			"Content-Type",
+			"application/x-www-form-urlencoded",
+		)
+
+		verifyRes, err := c.client.Do(verifyReq)
+		if err != nil {
+			return err
+		}
+		defer verifyRes.Body.Close()
+
+		verifyBody, err := io.ReadAll(verifyRes.Body)
+		if err != nil {
+			return err
+		}
+
+		log.Printf(
+			"Xiaomi 2FA verifyEmail: status=%s bodyBytes=%d",
+			verifyRes.Status,
+			len(verifyBody),
+		)
+
+		if verifyRes.StatusCode != http.StatusOK {
+			return fmt.Errorf(
+				"xiaomi: verifyEmail failed: %s",
+				verifyRes.Status,
+			)
+		}
+
+		// Xiaomi may return the next authentication URL directly
+		// from verifyEmail. Prefer that over result/check.
+		var verifyJSON struct {
+			Code     int    `json:"code"`
+			Location string `json:"location"`
+			Result   struct {
+				Location string `json:"location"`
+			} `json:"result"`
+		}
+
+		endURL := ""
+
+		body := bytes.TrimPrefix(
+			verifyBody,
+			[]byte(loginPrefix),
+		)
+
+		if err := json.Unmarshal(body, &verifyJSON); err == nil {
+			endURL = verifyJSON.Location
+			if endURL == "" {
+				endURL = verifyJSON.Result.Location
+			}
+
+			log.Printf(
+				"Xiaomi 2FA verifyEmail JSON: code=%d locationPresent=%t",
+				verifyJSON.Code,
+				endURL != "",
+			)
+		} else {
+			log.Printf(
+				"Xiaomi 2FA verifyEmail response is not JSON: %v",
+				err,
+			)
+		}
+
+		// If verifyEmail did not return the finish URL, ask
+		// result/check for it. Do not follow redirects here.
+		if endURL == "" {
+			checkURL := "https://account.xiaomi.com/identity/result/check?" +
+				url.Values{
+					"sid":     {c.sid},
+					"context": {context},
+					"_locale": {"en_US"},
+				}.Encode()
+
+			checkReq, err := http.NewRequest("GET", checkURL, nil)
+			if err != nil {
+				return err
+			}
+
+			checkReq.Header.Set(
+				"User-Agent",
+				"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "+
+					"AppleWebKit/605.1.15 (KHTML, like Gecko) "+
+					"Version/18.6 Safari/605.1.15",
+			)
+
+			checkRes, err := c.client.Do(checkReq)
+			if err != nil {
+				return err
+			}
+			defer checkRes.Body.Close()
+
+			checkBody, err := io.ReadAll(checkRes.Body)
+			if err != nil {
+				return err
+			}
+
+			log.Printf(
+				"Xiaomi 2FA result/check: status=%s location=%q bodyBytes=%d",
+				checkRes.Status,
+				checkRes.Header.Get("Location"),
+				len(checkBody),
+			)
+
+			endURL = checkRes.Header.Get("Location")
+
+			if endURL == "" {
+				var checkJSON struct {
+					Code     int    `json:"code"`
+					Location string `json:"location"`
+					Result   struct {
+						Location string `json:"location"`
+					} `json:"result"`
+				}
+
+				body := bytes.TrimPrefix(
+					checkBody,
+					[]byte(loginPrefix),
+				)
+
+				if err := json.Unmarshal(body, &checkJSON); err == nil {
+					endURL = checkJSON.Location
+					if endURL == "" {
+						endURL = checkJSON.Result.Location
+					}
+				}
 			}
 		}
 
-		return errors.New("xiaomi: 2FA diagnostic complete")
+		if endURL == "" {
+			return errors.New(
+				"xiaomi: result/check returned no finish URL",
+			)
+		}
+
+		log.Printf(
+			"Xiaomi 2FA finish URL: %s",
+			endURL,
+		)
+
+		// Follow the authentication redirects manually.
+		//
+		// The normal HTTP client follows redirects automatically, which
+		// hides the intermediate serviceLoginAuth2/end response. That
+		// response contains Extension-Pragma and the STS Location that
+		// we need.
+		noRedirectClient := *c.client
+		noRedirectClient.CheckRedirect = func(
+			req *http.Request,
+			via []*http.Request,
+		) error {
+			return http.ErrUseLastResponse
+		}
+
+		endReq, err := http.NewRequest("GET", endURL, nil)
+		if err != nil {
+			return err
+		}
+
+		endRes, err := noRedirectClient.Do(endReq)
+		if err != nil {
+			return err
+		}
+		defer endRes.Body.Close()
+
+		endBody, err := io.ReadAll(endRes.Body)
+		if err != nil {
+			return err
+		}
+
+		log.Printf(
+			"Xiaomi 2FA result/check: status=%s location=%q bodyBytes=%d",
+			endRes.Status,
+			endRes.Header.Get("Location"),
+			len(endBody),
+		)
+
+		// result/check should redirect to serviceLoginAuth2/end.
+		authEndURL := endRes.Header.Get("Location")
+		if authEndURL == "" {
+			return errors.New(
+				"xiaomi: result/check returned no Auth2/end Location",
+			)
+		}
+
+		log.Printf(
+			"Xiaomi 2FA Auth2/end URL: %s",
+			authEndURL,
+		)
+
+		authEndReq, err := http.NewRequest("GET", authEndURL, nil)
+		if err != nil {
+			return err
+		}
+
+		authEndRes, err := noRedirectClient.Do(authEndReq)
+		if err != nil {
+			return err
+		}
+		defer authEndRes.Body.Close()
+
+		authEndBody, err := io.ReadAll(authEndRes.Body)
+		if err != nil {
+			return err
+		}
+
+		log.Printf(
+			"Xiaomi 2FA Auth2/end: status=%s location=%q bodyBytes=%d",
+			authEndRes.Status,
+			authEndRes.Header.Get("Location"),
+			len(authEndBody),
+		)
+
+		pragma := authEndRes.Header.Get("Extension-Pragma")
+		if pragma == "" {
+			return errors.New(
+				"xiaomi: Auth2/end missing Extension-Pragma",
+			)
+		}
+
+		var pragmaData struct {
+			Nonce     any    `json:"nonce"`
+			Ssecurity string `json:"ssecurity"`
+			Psecurity string `json:"psecurity"`
+		}
+
+		if err := json.Unmarshal([]byte(pragma), &pragmaData); err != nil {
+			return fmt.Errorf(
+				"xiaomi: parse Extension-Pragma: %w",
+				err,
+			)
+		}
+
+		if pragmaData.Ssecurity == "" {
+			return errors.New(
+				"xiaomi: Auth2/end returned no ssecurity",
+			)
+		}
+
+		decodedSsecurity, err := base64.StdEncoding.DecodeString(
+			pragmaData.Ssecurity,
+		)
+		if err != nil {
+			return fmt.Errorf(
+				"xiaomi: decode ssecurity: %w",
+				err,
+			)
+		}
+
+		c.ssecurity = decodedSsecurity
+
+		stsURL := authEndRes.Header.Get("Location")
+		if stsURL == "" {
+			return errors.New(
+				"xiaomi: Auth2/end returned no STS location",
+			)
+		}
+
+		log.Printf(
+			"Xiaomi 2FA STS URL obtained",
+		)
+
+		stsRes, err := c.client.Get(stsURL)
+		if err != nil {
+			return err
+		}
+		defer stsRes.Body.Close()
+
+		stsBody, err := io.ReadAll(stsRes.Body)
+		if err != nil {
+			return err
+		}
+
+		log.Printf(
+			"Xiaomi STS: status=%s body=%q",
+			stsRes.Status,
+			string(stsBody),
+		)
+
+		serviceToken := c.cookiesValue("serviceToken")
+		if serviceToken == "" {
+			return errors.New(
+				"xiaomi: STS did not produce serviceToken",
+			)
+		}
+
+		userID := c.cookiesValue("userId")
+		cUserID := c.cookiesValue("cUserId")
+
+		if userID != "" {
+			if id, err := strconv.ParseInt(userID, 10, 64); err == nil {
+				c.userID = id
+			}
+		}
+
+		if passToken := c.cookiesValue("passToken"); passToken != "" {
+			c.passToken = passToken
+		}
+
+		c.cookies = "userId=" + userID +
+			"; cUserId=" + cUserID +
+			"; serviceToken=" + serviceToken
+
+		log.Printf(
+			"Xiaomi 2FA complete: userID=%d ssecurityPresent=%t serviceTokenPresent=%t",
+			c.userID,
+			len(c.ssecurity) > 0,
+			serviceToken != "",
+		)
+
+		return nil
 	}
 
 	return c.serviceLogin3(res2.Location)
@@ -235,6 +674,39 @@ func (c *Client) serviceLogin3(location string) error {
 	}
 
 	return nil
+}
+
+func (c *Client) cookiesValue(name string) string {
+	// First check the explicit auth-cookie string.
+	for _, cookie := range strings.Split(c.cookies, ";") {
+		cookie = strings.TrimSpace(cookie)
+
+		key, value, ok := strings.Cut(cookie, "=")
+		if ok && key == name {
+			return value
+		}
+	}
+
+	// Then check the HTTP cookie jar used by the 2FA flow.
+	for _, rawURL := range []string{
+		"https://account.xiaomi.com/",
+		"https://sts.api.io.mi.com/",
+		"https://api.io.mi.com/",
+		"https://us.api.io.mi.com/",
+	} {
+		u, err := url.Parse(rawURL)
+		if err != nil {
+			continue
+		}
+
+		for _, cookie := range c.client.Jar.Cookies(u) {
+			if cookie.Name == name {
+				return cookie.Value
+			}
+		}
+	}
+
+	return ""
 }
 
 func (c *Client) OAuth2(params, username, password string) (string, error) {
