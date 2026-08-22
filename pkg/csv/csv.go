@@ -13,7 +13,10 @@ import (
 const Header = "Date,Weight," +
 	"BMI,BodyFat,BodyWater,BoneMass," +
 	"MetabolicAge,MuscleMass,PhysiqueRating,ProteinMass,VisceralFat," +
-	"BasalMetabolism,HeartRate,SkeletalMuscleMass," +
+	"BasalMetabolism,HeartRate,SkeletalMuscleMass,Height," +
+	"Duid,UserType,Status,Time," +
+	"Slm,Bwp,Bmc,Vfl,Pp,Swt,Mc,Wc,Fc,Whr,Bt,Ma,Sbc,Slp,Bmcp," +
+	"Bfm,Ffm,Bwm,Pm,BodyRes,BodyRes2," +
 	"User,Source\n"
 
 func Read(r io.Reader) ([]*core.Weight, error) {
@@ -66,6 +69,58 @@ func Read(r io.Reader) ([]*core.Weight, error) {
 				w.HeartRate = parseInt(record[i])
 			case "SkeletalMuscleMass":
 				w.SkeletalMuscleMass = parseFloat(record[i])
+			case "Height":
+				w.Height = parseFloat(record[i])
+			case "Duid":
+				w.Duid = record[i]
+			case "UserType":
+				w.UserType = record[i]
+			case "Status":
+				w.Status = record[i]
+			case "Time":
+				w.Time = parseInt64(record[i])
+			case "Slm":
+				w.Slm = parseFloat(record[i])
+			case "Bwp":
+				w.Bwp = parseFloat(record[i])
+			case "Bmc":
+				w.Bmc = parseFloat(record[i])
+			case "Vfl":
+				w.Vfl = parseInt(record[i])
+			case "Pp":
+				w.Pp = parseFloat(record[i])
+			case "Swt":
+				w.Swt = parseFloat(record[i])
+			case "Mc":
+				w.Mc = parseFloat(record[i])
+			case "Wc":
+				w.Wc = parseFloat(record[i])
+			case "Fc":
+				w.Fc = parseFloat(record[i])
+			case "Whr":
+				w.Whr = parseFloat(record[i])
+			case "Bt":
+				w.Bt = parseInt(record[i])
+			case "Ma":
+				w.Ma = parseInt(record[i])
+			case "Sbc":
+				w.Sbc = parseInt(record[i])
+			case "Slp":
+				w.Slp = parseFloat(record[i])
+			case "Bmcp":
+				w.Bmcp = parseFloat(record[i])
+			case "Bfm":
+				w.Bfm = parseFloat(record[i])
+			case "Ffm":
+				w.Ffm = parseFloat(record[i])
+			case "Bwm":
+				w.Bwm = parseFloat(record[i])
+			case "Pm":
+				w.Pm = parseFloat(record[i])
+			case "BodyRes":
+				w.BodyRes = parseFloat(record[i])
+			case "BodyRes2":
+				w.BodyRes2 = parseFloat(record[i])
 			case "User":
 				w.User = record[i]
 			case "Source":
@@ -91,6 +146,11 @@ func parseFloat(s string) float32 {
 
 func parseInt(s string) int {
 	i, _ := strconv.Atoi(s)
+	return i
+}
+
+func parseInt64(s string) int64 {
+	i, _ := strconv.ParseInt(s, 10, 64)
 	return i
 }
 
@@ -127,6 +187,35 @@ func Marshal(weight *core.Weight) []byte {
 	b = appendInt(b, weight.HeartRate)
 	b = appendFloat(b, weight.SkeletalMuscleMass)
 
+	b = appendFloat(b, weight.Height)
+
+	b = appendString(b, weight.Duid)
+	b = appendString(b, weight.UserType)
+	b = appendString(b, weight.Status)
+	b = appendInt64(b, weight.Time)
+
+	b = appendFloat(b, weight.Slm)
+	b = appendFloat(b, weight.Bwp)
+	b = appendFloat(b, weight.Bmc)
+	b = appendInt(b, weight.Vfl)
+	b = appendFloat(b, weight.Pp)
+	b = appendFloat(b, weight.Swt)
+	b = appendFloat(b, weight.Mc)
+	b = appendFloat(b, weight.Wc)
+	b = appendFloat(b, weight.Fc)
+	b = appendFloat(b, weight.Whr)
+	b = appendInt(b, weight.Bt)
+	b = appendInt(b, weight.Ma)
+	b = appendInt(b, weight.Sbc)
+	b = appendFloat(b, weight.Slp)
+	b = appendFloat(b, weight.Bmcp)
+	b = appendFloat(b, weight.Bfm)
+	b = appendFloat(b, weight.Ffm)
+	b = appendFloat(b, weight.Bwm)
+	b = appendFloat(b, weight.Pm)
+	b = appendFloat(b, weight.BodyRes)
+	b = appendFloat(b, weight.BodyRes2)
+
 	b = appendString(b, weight.User)
 	b = appendString(b, weight.Source)
 
@@ -145,6 +234,13 @@ func appendFloat(b []byte, v float32) []byte {
 }
 
 func appendInt(b []byte, v int) []byte {
+	if v == 0 {
+		return append(b, ',')
+	}
+	return fmt.Appendf(b, ",%d", v)
+}
+
+func appendInt64(b []byte, v int64) []byte {
 	if v == 0 {
 		return append(b, ',')
 	}

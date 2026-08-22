@@ -322,6 +322,9 @@ func unmarshalScaleData(data []byte, weights *[]*core.Weight) (ts int64, err err
 	}
 
 	for _, v1 := range items {
+		// fmt.Println("XIAOMI RAW v1.Data:")
+		// fmt.Println(v1.Data)
+
 		switch v1.FromSource {
 		case 1:
 			var v2 struct {
@@ -428,6 +431,24 @@ func unmarshalScaleData(data []byte, weights *[]*core.Weight) (ts int64, err err
 				HeartRate          any `json:"heartRate"`
 				SkeletalMuscleMass any `json:"smm"`
 
+				Duid            any    `json:"duid"`
+				UserType        any    `json:"userType"`
+				Status          any    `json:"status"`
+				Time            string `json:"time"`
+				ProteinPercent  any    `json:"pp"`
+				StandardWeight  any    `json:"swt"`
+				MuscleControl   any    `json:"mc"`
+				WeightControl   any    `json:"wc"`
+				FatControl      any    `json:"fc"`
+				WHR             any    `json:"whr"`
+				MusclePercent   any    `json:"slp"`
+				BoneMassPercent any    `json:"bmcp"`
+				FatMass         any    `json:"bfm"`
+				FatFreeMass     any    `json:"ffm"`
+				BodyWaterMass   any    `json:"bwm"`
+				BodyResistance  any    `json:"bodyRes"`
+				BodyResistance2 any    `json:"bodyRes2"`
+
 				User struct {
 					Name     string `json:"name"`
 					Height   any    `json:"height"`
@@ -459,6 +480,32 @@ func unmarshalScaleData(data []byte, weights *[]*core.Weight) (ts int64, err err
 				HeartRate:          parseAnyInt(v2.HeartRate),
 				Height:             parseAnyFloat(v2.User.Height),
 				SkeletalMuscleMass: parseAnyFloat(v2.SkeletalMuscleMass),
+
+				Duid:     fmt.Sprint(v2.Duid),
+				UserType: fmt.Sprint(v2.UserType),
+				Status:   fmt.Sprint(v2.Status),
+				Time:     parseInt64(v2.Time),
+				Slm:      parseAnyFloat(v2.MuscleMass),
+				Bwp:      parseAnyFloat(v2.BodyWater),
+				Bmc:      parseAnyFloat(v2.BoneMass),
+				Vfl:      parseAnyInt(v2.VisceralFat),
+				Pp:       parseAnyFloat(v2.ProteinPercent),
+				Swt:      parseAnyFloat(v2.StandardWeight),
+				Mc:       parseAnyFloat(v2.MuscleControl),
+				Wc:       parseAnyFloat(v2.WeightControl),
+				Fc:       parseAnyFloat(v2.FatControl),
+				Whr:      parseAnyFloat(v2.WHR),
+				Bt:       parseAnyInt(v2.BodyType),
+				Ma:       parseAnyInt(v2.MetabolicAge),
+				Sbc:      parseAnyInt(v2.BodyScore),
+				Slp:      parseAnyFloat(v2.MusclePercent),
+				Bmcp:     parseAnyFloat(v2.BoneMassPercent),
+				Bfm:      parseAnyFloat(v2.FatMass),
+				Ffm:      parseAnyFloat(v2.FatFreeMass),
+				Bwm:      parseAnyFloat(v2.BodyWaterMass),
+				Pm:       parseAnyFloat(v2.ProteinMass),
+				BodyRes:  parseAnyFloat(v2.BodyResistance),
+				BodyRes2: parseAnyFloat(v2.BodyResistance2),
 
 				User:   v2.User.Name,
 				Source: v2.User.DeviceID,
@@ -619,11 +666,13 @@ func parseFloat(s string) float32 {
 }
 
 func parseAnyInt(v any) int {
-	switch v.(type) {
+	switch v := v.(type) {
 	case string:
-		return parseInt(v.(string))
+		return parseInt(v)
 	case int:
-		return v.(int)
+		return v
+	case float64:
+		return int(v)
 	}
 	return 0
 }
