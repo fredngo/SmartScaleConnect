@@ -1,6 +1,8 @@
 .idea/
 .tmp/
 
+scaleconnect
+
 scaleconnect.yaml
 scaleconnect.json
 
