@@ -15,8 +15,8 @@ const Header = "Date,Weight," +
 	"MetabolicAge,MuscleMass,PhysiqueRating,ProteinMass,VisceralFat," +
 	"BasalMetabolism,HeartRate,SkeletalMuscleMass,Height," +
 	"Duid,UserType,Status,Time," +
-	"Slm,Bwp,Bmc,Vfl,Pp,Swt,Mc,Wc,Fc,Whr,Bt,Ma,Sbc,Slp,Bmcp," +
-	"Bfm,Ffm,Bwm,Pm,BodyRes,BodyRes2," +
+	"Pp,Swt,Mc,Wc,Fc,Whr,Sbc,Slp,Bmcp," +
+	"Bfm,Ffm,Bwm,BodyRes,BodyRes2," +
 	"User,Source\n"
 
 func Read(r io.Reader) ([]*core.Weight, error) {
@@ -79,14 +79,6 @@ func Read(r io.Reader) ([]*core.Weight, error) {
 				w.Status = record[i]
 			case "Time":
 				w.Time = parseInt64(record[i])
-			case "Slm":
-				w.Slm = parseFloat(record[i])
-			case "Bwp":
-				w.Bwp = parseFloat(record[i])
-			case "Bmc":
-				w.Bmc = parseFloat(record[i])
-			case "Vfl":
-				w.Vfl = parseInt(record[i])
 			case "Pp":
 				w.Pp = parseFloat(record[i])
 			case "Swt":
@@ -99,10 +91,6 @@ func Read(r io.Reader) ([]*core.Weight, error) {
 				w.Fc = parseFloat(record[i])
 			case "Whr":
 				w.Whr = parseFloat(record[i])
-			case "Bt":
-				w.Bt = parseInt(record[i])
-			case "Ma":
-				w.Ma = parseInt(record[i])
 			case "Sbc":
 				w.Sbc = parseInt(record[i])
 			case "Slp":
@@ -115,8 +103,6 @@ func Read(r io.Reader) ([]*core.Weight, error) {
 				w.Ffm = parseFloat(record[i])
 			case "Bwm":
 				w.Bwm = parseFloat(record[i])
-			case "Pm":
-				w.Pm = parseFloat(record[i])
 			case "BodyRes":
 				w.BodyRes = parseFloat(record[i])
 			case "BodyRes2":
@@ -194,25 +180,18 @@ func Marshal(weight *core.Weight) []byte {
 	b = appendString(b, weight.Status)
 	b = appendInt64(b, weight.Time)
 
-	b = appendFloat(b, weight.Slm)
-	b = appendFloat(b, weight.Bwp)
-	b = appendFloat(b, weight.Bmc)
-	b = appendInt(b, weight.Vfl)
 	b = appendFloat(b, weight.Pp)
 	b = appendFloat(b, weight.Swt)
 	b = appendFloat(b, weight.Mc)
 	b = appendFloat(b, weight.Wc)
 	b = appendFloat(b, weight.Fc)
 	b = appendFloat(b, weight.Whr)
-	b = appendInt(b, weight.Bt)
-	b = appendInt(b, weight.Ma)
 	b = appendInt(b, weight.Sbc)
 	b = appendFloat(b, weight.Slp)
 	b = appendFloat(b, weight.Bmcp)
 	b = appendFloat(b, weight.Bfm)
 	b = appendFloat(b, weight.Ffm)
 	b = appendFloat(b, weight.Bwm)
-	b = appendFloat(b, weight.Pm)
 	b = appendFloat(b, weight.BodyRes)
 	b = appendFloat(b, weight.BodyRes2)
 
