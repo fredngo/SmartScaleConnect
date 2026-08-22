@@ -34,18 +34,11 @@ type Weight struct {
 	UserType string  `json:"UserType,omitempty"`
 	Status   string  `json:"Status,omitempty"`
 	Time     int64   `json:"Time,omitempty"`
-	Pp       float32 `json:"Pp,omitempty"`
 	Swt      float32 `json:"Swt,omitempty"`
 	Mc       float32 `json:"Mc,omitempty"`
-	Wc       float32 `json:"Wc,omitempty"`
 	Fc       float32 `json:"Fc,omitempty"`
 	Whr      float32 `json:"Whr,omitempty"`
 	Sbc      int     `json:"Sbc,omitempty"`
-	Slp      float32 `json:"Slp,omitempty"`
-	Bmcp     float32 `json:"Bmcp,omitempty"`
-	Bfm      float32 `json:"Bfm,omitempty"`
-	Ffm      float32 `json:"Ffm,omitempty"`
-	Bwm      float32 `json:"Bwm,omitempty"`
 	BodyRes  float32 `json:"BodyRes,omitempty"`
 	BodyRes2 float32 `json:"BodyRes2,omitempty"`
 	User     string  `json:"User,omitempty"`
@@ -78,18 +71,11 @@ func Equal(w1, w2 *Weight) bool {
 		w1.UserType == w2.UserType &&
 		w1.Status == w2.Status &&
 		w1.Time == w2.Time &&
-		w1.Pp == w2.Pp &&
 		w1.Swt == w2.Swt &&
 		w1.Mc == w2.Mc &&
-		w1.Wc == w2.Wc &&
 		w1.Fc == w2.Fc &&
 		w1.Whr == w2.Whr &&
 		w1.Sbc == w2.Sbc &&
-		w1.Slp == w2.Slp &&
-		w1.Bmcp == w2.Bmcp &&
-		w1.Bfm == w2.Bfm &&
-		w1.Ffm == w2.Ffm &&
-		w1.Bwm == w2.Bwm &&
 		w1.BodyRes == w2.BodyRes &&
 		w1.BodyRes2 == w2.BodyRes2
 }

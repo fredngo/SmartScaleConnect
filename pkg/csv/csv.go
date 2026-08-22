@@ -14,9 +14,8 @@ const Header = "Date,Weight," +
 	"BMI,BodyFat,BodyWater,BoneMass," +
 	"MetabolicAge,MuscleMass,PhysiqueRating,ProteinMass,VisceralFat," +
 	"BasalMetabolism,HeartRate,SkeletalMuscleMass,Height," +
-	"Duid,UserType,Status,Time," +
-	"Pp,Swt,Mc,Wc,Fc,Whr,Sbc,Slp,Bmcp," +
-	"Bfm,Ffm,Bwm,BodyRes,BodyRes2," +
+	"Duid,UserType,Status,Time,Swt,Mc,Fc,Whr,Sbc," +
+	"BodyRes,BodyRes2," +
 	"User,Source\n"
 
 func Read(r io.Reader) ([]*core.Weight, error) {
@@ -79,30 +78,16 @@ func Read(r io.Reader) ([]*core.Weight, error) {
 				w.Status = record[i]
 			case "Time":
 				w.Time = parseInt64(record[i])
-			case "Pp":
-				w.Pp = parseFloat(record[i])
 			case "Swt":
 				w.Swt = parseFloat(record[i])
 			case "Mc":
 				w.Mc = parseFloat(record[i])
-			case "Wc":
-				w.Wc = parseFloat(record[i])
 			case "Fc":
 				w.Fc = parseFloat(record[i])
 			case "Whr":
 				w.Whr = parseFloat(record[i])
 			case "Sbc":
 				w.Sbc = parseInt(record[i])
-			case "Slp":
-				w.Slp = parseFloat(record[i])
-			case "Bmcp":
-				w.Bmcp = parseFloat(record[i])
-			case "Bfm":
-				w.Bfm = parseFloat(record[i])
-			case "Ffm":
-				w.Ffm = parseFloat(record[i])
-			case "Bwm":
-				w.Bwm = parseFloat(record[i])
 			case "BodyRes":
 				w.BodyRes = parseFloat(record[i])
 			case "BodyRes2":
@@ -180,18 +165,11 @@ func Marshal(weight *core.Weight) []byte {
 	b = appendString(b, weight.Status)
 	b = appendInt64(b, weight.Time)
 
-	b = appendFloat(b, weight.Pp)
 	b = appendFloat(b, weight.Swt)
 	b = appendFloat(b, weight.Mc)
-	b = appendFloat(b, weight.Wc)
 	b = appendFloat(b, weight.Fc)
 	b = appendFloat(b, weight.Whr)
 	b = appendInt(b, weight.Sbc)
-	b = appendFloat(b, weight.Slp)
-	b = appendFloat(b, weight.Bmcp)
-	b = appendFloat(b, weight.Bfm)
-	b = appendFloat(b, weight.Ffm)
-	b = appendFloat(b, weight.Bwm)
 	b = appendFloat(b, weight.BodyRes)
 	b = appendFloat(b, weight.BodyRes2)
 
